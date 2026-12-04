@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UMM · Gestion des unités mobiles médicales</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f6f8;--card:#fff;--tx:#17212b;--mu:#64707d;--bd:#dde3e9;--pr:#0f766e;--s0:#16a34a;--s1:#2563eb;--s2:#d97706;--s3:#dc2626;--map:#e8f1ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1419;--card:#18202a;--tx:#e6ebf0;--mu:#93a0ad;--bd:#2a3541;--pr:#2dd4bf;--map:#14201f}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1419;--card:#18202a;--tx:#e6ebf0;--mu:#93a0ad;--bd:#2a3541;--pr:#2dd4bf;--map:#14201f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd)}
+h1{font-size:17px;margin:0}h1 small{display:block;font-weight:400;color:var(--mu);font-size:12px}
+main{max-width:1200px;margin:auto;padding:14px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{border-left:4px solid var(--c,var(--pr));cursor:pointer}.kpi b{font-size:26px;display:block}.kpi span{color:var(--mu);font-size:12px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button.p{background:var(--pr);color:#fff;border-color:var(--pr)}button.d{color:var(--s3)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+svg#map{width:100%;height:auto;background:var(--map);border-radius:10px;display:block}
+.pin{cursor:pointer;transition:r .2s}.pin:hover{stroke-width:3}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;color:#fff;font-size:12px}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd)}th{color:var(--mu);font-weight:600;font-size:12px}
+tr.sel{background:color-mix(in srgb,var(--pr) 12%,transparent)}tbody tr{cursor:pointer}
+label{display:grid;gap:3px;font-size:12px;color:var(--mu)}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.log{max-height:150px;overflow:auto;font-size:12px;color:var(--mu);padding-left:16px}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin-top:8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+</style></head><body>
+<header><h1>UMM · Gestion des unités mobiles médicales<small>Côte d’Ivoire · suivi de flotte en temps réel (démonstration)</small></h1>
+<div class="row"><button id="sim">▶ Simuler les déplacements</button><button id="csv">Exporter CSV</button><button id="rst" class="d">Réinitialiser</button></div></header>
+<main>
+<section class="kpis" id="kpis"></section>
+<section class="grid">
+ <div class="card"><div class="row" style="justify-content:space-between"><b>Carte de la flotte</b><span id="hint" style="color:var(--mu);font-size:12px"></span></div>
+ <svg id="map" viewBox="0 0 420 400" role="img" aria-label="Carte schématique de la Côte d’Ivoire"></svg>
+ <div class="leg" id="leg"></div></div>
+ <div class="card" id="detail"></div>
+</section>
+<section class="card"><div class="row" style="justify-content:space-between"><b>Flotte</b>
+<div class="row"><input id="q" placeholder="Rechercher…" aria-label="Rechercher"><select id="fs" aria-label="Filtrer par statut"></select></div></div>
+<div class="wrap"><table><thead><tr><th>UMM</th><th>Immatriculation</th><th>Ville</th><th>Statut</th><th>Équipe</th><th>Km</th></tr></thead><tbody id="tb"></tbody></table></div></section>
+<section class="card"><b>Ajouter une UMM</b>
+<div class="f"><label>Nom<input id="n"></label><label>Immatriculation<input id="im"></label><label>Ville<select id="vi"></select></label><label>Statut<select id="st"></select></label><label>Équipe<input id="eq" placeholder="Médecin, infirmier…"></label></div>
+<div class="row" style="margin-top:10px"><button class="p" id="add">Ajouter</button><button id="pick">Placer sur la carte</button><span id="pl" style="color:var(--mu);font-size:12px"></span></div></section>
+</main>
+<script>
+var ST=["Disponible","En mission","En maintenance","Hors service"],COL=["var(--s0)","var(--s1)","var(--s2)","var(--s3)"];
+var V={"Abidjan":[5.35,-4.02],"Bouaké":[7.69,-5.03],"Yamoussoukro":[6.82,-5.28],"San-Pédro":[4.75,-6.65],"Korhogo":[9.46,-5.63],"Daloa":[6.88,-6.45],"Man":[7.41,-7.55],"Abengourou":[6.73,-3.48],"Odienné":[9.51,-7.57],"Bondoukou":[8.04,-2.8],"Gagnoa":[6.13,-6.0]};
+var OUT=[[-7.52,4.37],[-6,4.7],[-4.5,5.2],[-3.1,5.1],[-2.8,5.9],[-3,6.6],[-2.6,7.5],[-2.9,8.5],[-2.7,9.5],[-2.7,10.4],[-4.5,9.7],[-5.5,10.4],[-6.6,10.3],[-7.9,10.2],[-8.4,9.5],[-8.3,8.5],[-8.6,7.6],[-8.4,6.9],[-8.5,6.3],[-8,5.6],[-7.5,4.9]];
+var K=60;function X(lo){return (lo+8.8)*K}function Y(la){return (10.9-la)*K}
+var DEF=[["UMM-001","1234 AB 01","Abidjan",0,"Dr Koné, Inf. Yao"],["UMM-002","2231 CD 01","Bouaké",1,"Dr Traoré, Inf. Aka"],["UMM-003","3342 EF 01","Korhogo",1,"Dr Coulibaly"],["UMM-004","4410 GH 01","San-Pédro",2,"Garage central"],["UMM-005","5521 IJ 01","Man",0,"Dr Gnahoré"],["UMM-006","6633 KL 01","Daloa",3,"—"],["UMM-007","7745 MN 01","Abengourou",1,"Dr Kouassi, Inf. Ahou"]];
+var D=load();var sel=null,picking=false,pt=null,timer=null;
+function mk(a,i){var c=V[a[2]];return {id:a[0],imm:a[1],ville:a[2],st:a[3],eq:a[4],lat:c[0]+(i%3)*0.05,lon:c[1]+(i%2)*0.05,km:12000+i*3100,log:[today()+" · Mise en service"]}}
+function today(){return new Date().toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}
+function load(){try{var s=localStorage.getItem("umm-v1");if(s)return JSON.parse(s)}catch(e){}return DEF.map(mk)}
+function save(){try{localStorage.setItem("umm-v1",JSON.stringify(D))}catch(e){}}
+function $(i){return document.getElementById(i)}
+function fill(el,arr,all){el.innerHTML=(all?"<option value=''>Tous les statuts</option>":"")+arr.map(function(v,i){return "<option value='"+(all?i:v)+"'>"+v+"</option>"}).join("")}
+fill($("fs"),ST,1);fill($("vi"),Object.keys(V));$("st").innerHTML=ST.map(function(v,i){return "<option value='"+i+"'>"+v+"</option>"}).join("");
+function badge(s){return "<span class='badge' style='background:"+COL[s]+"'>"+ST[s]+"</span>"}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function kpis(){var h="<div class='card kpi' data-f='' style='--c:var(--pr)'><b>"+D.length+"</b><span>UMM au total</span></div>";
+ST.forEach(function(s,i){h+="<div class='card kpi' data-f='"+i+"' style='--c:"+COL[i]+"'><b>"+D.filter(function(u){return u.st==i}).length+"</b><span>"+s+"</span></div>"});
+var tx=D.length?Math.round(100*D.filter(function(u){return u.st<2}).length/D.length):0;h+="<div class='card kpi'><b>"+tx+" %</b><span>Taux de disponibilité</span></div>";$("kpis").innerHTML=h;
+document.querySelectorAll(".kpi[data-f]").forEach(function(e){e.onclick=function(){$("fs").value=e.dataset.f;table()}})}
+function map(){var s="<polygon points='"+OUT.map(function(p){return X(p[0])+","+Y(p[1])}).join(" ")+"' fill='var(--card)' stroke='var(--mu)' stroke-width='1.5'/>";
+Object.keys(V).forEach(function(n){var c=V[n];s+="<circle cx='"+X(c[1])+"' cy='"+Y(c[0])+"' r='2' fill='var(--mu)'/><text x='"+(X(c[1])+5)+"' y='"+(Y(c[0])+3)+"' font-size='8' fill='var(--mu)'>"+n+"</text>"});
+D.forEach(function(u){s+="<circle class='pin' data-id='"+u.id+"' cx='"+X(u.lon)+"' cy='"+Y(u.lat)+"' r='"+(sel==u.id?9:6)+"' fill='"+COL[u.st]+"' stroke='"+(sel==u.id?"var(--tx)":"#fff")+"' stroke-width='2'><title>"+esc(u.id)+" · "+ST[u.st]+"</title></circle>"});
+if(pt)s+="<circle cx='"+X(pt[1])+"' cy='"+Y(pt[0])+"' r='5' fill='none' stroke='var(--pr)' stroke-width='2' stroke-dasharray='3'/>";
+$("map").innerHTML=s;$("map").querySelectorAll(".pin").forEach(function(e){e.onclick=function(ev){ev.stopPropagation();sel=e.dataset.id;render()}});
+$("leg").innerHTML=ST.map(function(v,i){return "<span><i style='background:"+COL[i]+"'></i>"+v+"</span>"}).join("")}
+$("map").onclick=function(e){if(!picking)return;var r=$("map").getBoundingClientRect(),x=(e.clientX-r.left)/r.width*420,y=(e.clientY-r.top)/r.height*400;pt=[10.9-y/K,x/K-8.8];picking=false;$("hint").textContent="";$("pl").textContent="Position : "+pt[0].toFixed(2)+", "+pt[1].toFixed(2);map()};
+function table(){var q=$("q").value.toLowerCase(),f=$("fs").value;var L=D.filter(function(u){return (f===""||u.st==f)&&(u.id+u.imm+u.ville+u.eq).toLowerCase().indexOf(q)>-1});
+$("tb").innerHTML=L.length?L.map(function(u){return "<tr data-id='"+u.id+"' class='"+(sel==u.id?"sel":"")+"'><td><b>"+esc(u.id)+"</b></td><td>"+esc(u.imm)+"</td><td>"+esc(u.ville)+"</td><td>"+badge(u.st)+"</td><td>"+esc(u.eq)+"</td><td>"+u.km.toLocaleString("fr-FR")+"</td></tr>"}).join(""):"<tr><td colspan='6'>Aucune UMM trouvée.</td></tr>";
+$("tb").querySelectorAll("tr[data-id]").forEach(function(r){r.onclick=function(){sel=r.dataset.id;render()}})}
+function detail(){var u=D.filter(function(x){return x.id==sel})[0];if(!u){$("detail").innerHTML="<b>Détail</b><p style='color:var(--mu)'>Sélectionnez une UMM sur la carte ou dans le tableau.</p>";return}
+$("detail").innerHTML="<b>"+esc(u.id)+"</b> "+badge(u.st)+"<p style='margin:6px 0;color:var(--mu)'>"+esc(u.imm)+" · "+esc(u.ville)+"<br>Équipe : "+esc(u.eq)+"<br>Kilométrage : "+u.km.toLocaleString("fr-FR")+" km<br>GPS : "+u.lat.toFixed(3)+", "+u.lon.toFixed(3)+"</p>"+
+"<label>Changer le statut<select id='ds'>"+ST.map(function(v,i){return "<option value='"+i+"'"+(i==u.st?" selected":"")+">"+v+"</option>"}).join("")+"</select></label>"+
+"<b style='display:block;margin-top:10px;font-size:12px'>Journal</b><ul class='log'>"+u.log.map(function(l){return "<li>"+esc(l)+"</li>"}).join("")+"</ul><button class='d' id='del'>Supprimer</button>";
+$("ds").onchange=function(){u.st=+$("ds").value;u.log.unshift(today()+" · Statut → "+ST[u.st]);save();render()};
+$("del").onclick=function(){if($("del").dataset.c){D=D.filter(function(x){return x.id!=u.id});sel=null;save();render()}else{$("del").dataset.c=1;$("del").textContent="Confirmer la suppression"}}}
+function render(){kpis();map();table();detail()}
+$("q").oninput=table;$("fs").onchange=table;
+$("pick").onclick=function(){picking=true;$("hint").textContent="Cliquez sur la carte pour placer l’UMM"};
+$("add").onclick=function(){var n=$("n").value.trim()||("UMM-"+String(D.length+1).padStart(3,"0")),v=$("vi").value,c=pt||[V[v][0]+Math.random()*0.1,V[v][1]+Math.random()*0.1];
+if(D.some(function(u){return u.id==n})){$("pl").textContent="Ce nom existe déjà.";return}
+D.push({id:n,imm:$("im").value||"—",ville:v,st:+$("st").value,eq:$("eq").value||"—",lat:c[0],lon:c[1],km:0,log:[today()+" · Mise en service"]});
+pt=null;$("n").value=$("im").value=$("eq").value="";$("pl").textContent="UMM ajoutée.";sel=n;save();render()};
+$("sim").onclick=function(){if(timer){clearInterval(timer);timer=null;$("sim").textContent="▶ Simuler les déplacements";return}
+$("sim").textContent="⏸ Arrêter la simulation";timer=setInterval(function(){D.forEach(function(u){if(u.st==1){u.lat+=(Math.random()-.5)*0.08;u.lon+=(Math.random()-.5)*0.08;u.km+=Math.round(Math.random()*5)}});save();map();detail()},1500)};
+$("csv").onclick=function(){var r=[["ID","Immatriculation","Ville","Statut","Équipe","Km","Lat","Lon"]].concat(D.map(function(u){return [u.id,u.imm,u.ville,ST[u.st],u.eq,u.km,u.lat.toFixed(4),u.lon.toFixed(4)]}));
+var t=r.map(function(l){return l.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(";")}).join("\n");
+var a=document.createElement("a");a.href="data:text/csv;charset=utf-8,\ufeff"+encodeURIComponent(t);a.download="umm.csv";a.click()};
+$("rst").onclick=function(){if($("rst").dataset.c){D=DEF.map(mk);sel=null;save();render();$("rst").textContent="Réinitialiser";delete $("rst").dataset.c}else{$("rst").dataset.c=1;$("rst").textContent="Confirmer ?"}};
+render();
+</script></body></html>
